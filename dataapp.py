@@ -101,8 +101,8 @@ MODELS = {
     ),
     "tree": dict(
         name="Decision Tree", icon="🌳", status="ready",
-        blurb="Splits properties into groups with rules like a flowchart (max_depth=2).",
-        model_file="tree_model.pkl", scaler_file="tree_scaler.pkl",
+        blurb="Splits properties into groups with rules like a flowchart (max_depth=5).",
+        model_file="tree_model.pkl", scaler_file=None,
         features=TREE_FEATURES,
         presets={
             "🏙️ City centre": dict(date=2013.2, age=8.0, distance=300.0, stores=8, lat=24.98, lon=121.54),
@@ -110,7 +110,7 @@ MODELS = {
             "🌳 Remote": dict(date=2013.0, age=32.0, distance=4500.0, stores=1, lat=24.95, lon=121.50),
         },
         metrics={"MAE": 5.02, "RMSE": 7.32, "R²": 0.6808},
-        r2_estimated=True,
+        r2_estimated=False,
     ),
     "knn": dict(
         name="K-Nearest Neighbours", icon="📍", status="ready",
@@ -1808,7 +1808,7 @@ def eda_page():
             with notes:
                 research_card("Key finding", "Convenience and value",
                     '<p>Mean prices stay low from 0 to 3 stores (<strong>26.46 to 31.84</strong>), then jump sharply between 3 and 5 stores before flattening across 4+ stores (up to <strong>51.73</strong>).</p>'
-                    '<p>Spearman ρ = <strong>0.617</strong>, p &lt; 0.001, n = 414. The 1-store group has a wide 95% CI due to one luxury outlier (117.50).</p>')
+                    '<p>This non-linear pattern suggests that convenience store density is a strong, positive predictor of house price. The wide confidence intervals (error bars) indicate that while store count matters, there is still significant price variation within each group, likely driven by other factors like MRT proximity and house age.</p>')
                 st.markdown('<div class="research-insight">The step-like shift supports exploring non-linear models like Decision Trees rather than assuming a constant linear effect.</div>', unsafe_allow_html=True)
     st.divider()
     st.caption("Condensed from Task 3, sections 3.3–3.6 · Assignment report pp. 11–14. Original figures reproduced without changing the plotted data.")
