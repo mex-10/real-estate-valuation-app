@@ -96,7 +96,7 @@ MODELS = {
             "🏡 Suburban": dict(date=2013.1, age=20.0, distance=1500.0, stores=4, lat=24.97, lon=121.53),
             "🌳 Remote": dict(date=2013.0, age=32.0, distance=4500.0, stores=1, lat=24.95, lon=121.50),
         },
-        metrics={"MAE": 5.31, "RMSE": 7.31, "R²": 0.6815},
+        metrics={"MAE": 5.31, "RMSE": 7.31, "R²": 0.6811},
         r2_estimated=True,
     ),
     "tree": dict(
@@ -109,7 +109,7 @@ MODELS = {
             "🏡 Suburban": dict(date=2013.1, age=20.0, distance=1500.0, stores=4, lat=24.97, lon=121.53),
             "🌳 Remote": dict(date=2013.0, age=32.0, distance=4500.0, stores=1, lat=24.95, lon=121.50),
         },
-        metrics={"MAE": 5.73, "RMSE": 7.27, "R²": 0.6849},
+        metrics={"MAE": 5.02, "RMSE": 7.32, "R²": 0.6808},
         r2_estimated=True,
     ),
     "knn": dict(
@@ -123,9 +123,9 @@ MODELS = {
             "🌳 Remote": dict(date=2013.0, age=32.0, distance=4500.0, stores=1, lat=24.95, lon=121.50),
         },
         metrics={"MAE": 4.53, "RMSE": 6.40, "R²": 0.7558},
-        r2_estimated=True,
+        r2_estimated=False,
     ),
-    "model4": dict(
+    "svr": dict(
         name="Support Vector Regression", icon="🔮", status="ready",
         blurb="Uses an RBF kernel to capture non-linear property pricing patterns.",
         model_file="svr_model.pkl", scaler_file=None,
@@ -569,6 +569,10 @@ if "vals" not in st.session_state:
         mid: {f["key"]: f["default"] for f in cfg["features"]}
         for mid, cfg in MODELS.items()
     }
+for mid, cfg in MODELS.items():
+    st.session_state.vals.setdefault(mid, {})
+    for f in cfg["features"]:
+        st.session_state.vals[mid].setdefault(f["key"], f["default"])
 if "nav" not in st.session_state:
     st.session_state.nav = "home"
 
@@ -1136,7 +1140,7 @@ def home_page():
                     metric_line = " · ".join(f"{k} {format_metric(cfg,k)}" for k in ("MAE","RMSE","R²"))
                     st.markdown(f'<div class="model-tile"><div class="ordinal">MODEL {i:02d}</div><h4>{cfg["name"]}</h4><div class="metric-line">{metric_line}</div></div>', unsafe_allow_html=True)
                     st.button("Open model", key=f"open_{mid}", on_click=go, args=(mid,), width="stretch")
-        st.caption("≈ indicates an estimated R²; see Model Comparison for details.")
+        st.caption("Reported test-set evaluation metrics (80/20 split, random_state=42).")
 
     with st.container(key="section_sand_workflow"):
         st.markdown('<div class="section-kicker">03 / Evidence and workflow</div>', unsafe_allow_html=True)
@@ -1642,11 +1646,8 @@ def compare_page():
 
     st.caption("MAE and RMSE are in units of 10,000 NTD per ping (lower is better). "
                "R² is unitless (higher is better).")
-    st.info("≈ R² values for Linear Regression, Decision Tree and K-Nearest Neighbours are estimates "
-            "derived from their rounded reported RMSE and the target variance of the documented 83-row "
-            "test split (80/20, random_state=42). These estimates assume the same test observations. "
-            "The SVR R² is the reported notebook score. Confirm the estimated values and identical "
-            "test sets with the original notebooks before submission.")
+    st.info("All four models were evaluated on the held-out 83-row test split (80/20 split, random_state=42) "
+            "using all 6 predictors (X1–X6).")
 
     st.divider()
     with st.container(key="section_sand_metric_guide"):
@@ -1684,19 +1685,19 @@ def data_preparation_page():
             ("Transactions", "414"), ("Predictors", "6"),
             ("Missing values", "0"), ("Duplicate rows", "0")]):
             col.metric(label, value)
-        st.caption("Source: UCI Real Estate Valuation dataset, Yeh (2018) · Xindian (Sindian), New Taipei City, Taiwan.")
+        st.caption("Source: UCI Real Estate Valuation dataset, Yeh (2018) · Sindian (Xindian), New Taipei City, Taiwan.")
 
     with st.container(key="section_mint_selection"):
         st.subheader("Selection & cleaning")
         left, right = st.columns(2, gap="medium")
         with left:
             research_card("2.1 / Data selection", "414 × 8 → 414 × 7",
-                '<p>All available records were selected. The <strong>No</strong> identifier was removed because it is not a meaningful property characteristic.</p>'
+                '<p>All 414 available records were selected. The <strong>No</strong> identifier was dropped because it merely acts as a row index (1 to 414).</p>'
                 '<p>Six predictors and one continuous target were retained.</p>')
         with right:
             research_card("2.2 / Data cleaning", "Quality checks",
-                '<p>No missing values or duplicate rows were found after feature selection. No imputation or duplicate removal was needed.</p>'
-                '<p>The IQR method flagged three high-price observations: <strong>78.0, 78.3 and 117.5</strong>.</p>')
+                '<p>No missing values, duplicate rows, or invalid negative values were found. No row deletions or imputations were required.</p>'
+                '<p>The IQR method flagged three high-price observations: <strong>78.0, 78.3 and 117.5</strong>, which were retained as genuine high-value properties.</p>')
         with st.expander("View predictors and target"):
             st.table(pd.DataFrame([
                 ("X1", "Transaction date", "Decimal year"),
@@ -1713,10 +1714,10 @@ def data_preparation_page():
         left, right = st.columns(2, gap="medium")
         with left:
             research_card("2.3 / Data transformation", "Keep the decimal year",
-                '<p>Transaction date (X1) stays numeric, e.g. <strong>2013.25</strong>, to capture temporal market patterns. Seasonal encoding is a possible future improvement.</p>')
+                '<p>Transaction date (X1) stays numeric, e.g. <strong>2013.25</strong>, so algorithms can detect temporal market trends. Seasonal encoding is a possible future improvement.</p>')
         with right:
             research_card("2.4 / Data combination", "One consistent dataset",
-                '<p>All predictors and the target were provided in a single table. No external datasets, joins or schema reconciliation were required.</p>')
+                '<p>All predictors and the target exist in a single unified table. No external datasets, joins or schema reconciliation were required.</p>')
 
     with st.container(key="section_blue_scaling"):
         st.subheader("Train-test split & scaling")
@@ -1728,23 +1729,20 @@ def data_preparation_page():
                 '<p style="margin-top:14px">Fixed random seed: <strong>42</strong>. The test set is reserved for final evaluation.</p></div>', unsafe_allow_html=True)
         with right:
             research_card("2.5 / Standardisation", "Comparable feature scales",
-                '<p>StandardScaler puts metres, years, counts and coordinates on comparable numerical scales. The scaler is fitted on training data only, then applied to test data to prevent leakage.</p>')
+                '<p>StandardScaler standardises features to a mean of 0 and standard deviation of 1. The scaler is fitted on training data only, then applied to test data to prevent data leakage.</p>')
             st.latex(r"z=\frac{x-\mu_{\mathrm{train}}}{\sigma_{\mathrm{train}}}")
             st.caption("Reported scaled training mean: 0.0 · Standard deviation: 1.0")
-        with st.expander("View original preparation outputs · Figures 2.1, 2.2 and 2.5"):
+        with st.expander("View original preparation outputs · Figures 2.1, 2.2.1 and 2.5.1"):
             a, b = st.columns(2, gap="medium")
             with a:
-                report_figure("selection", "Figure 2.1 · Dataset shape and columns (report p. 11)")
+                report_figure("selection", "Figure 2.1 · Dataset shape and columns (report p. 7)")
             with b:
-                report_figure("cleaning", "Figure 2.2 · Missing values, duplicates and outliers (report p. 11)")
-                report_figure("split", "Figure 2.5 · Split and scaling verification (report p. 13)")
+                report_figure("cleaning", "Figure 2.2.1 · Missing values, duplicates and outliers (report p. 8)")
+                report_figure("split", "Figure 2.5.1 · Split and scaling verification (report p. 9)")
 
-    st.markdown('<div class="research-insight"><strong>Coverage & limitations</strong><br>Historical transactions from August 2012 to August 2013 in one district. '
-                'Models require re-validation before use in other markets or periods. Price units are NT$10,000 per ping (1 ping ≈ 3.3 m²).</div>', unsafe_allow_html=True)
-    with st.expander("Report clarification"):
-        st.write("The cleaning paragraph says both 'keep' and 'deleting' the three outliers. The reported split totals 414 rows, consistent with retaining all records; confirm the intended wording with your team. High prices alone do not verify that the properties are luxury homes. The report's initial no-sampling statement refers to selecting the complete dataset; the later train-test split is documented separately.")
-    st.caption("Condensed from Task 2, sections 2.1–2.5 · Assignment report pp. 10–13.")
-
+    st.markdown('<div class="research-insight"><strong>Coverage & limitations</strong><br>Historical transactions from August 2012 to August 2013 in Sindian District. '
+                'Models require re-validation before use in other regions or periods. Price units are NT$10,000 per ping (1 ping ≈ 3.3 m²).</div>', unsafe_allow_html=True)
+    st.caption("Condensed from Task 2, sections 2.1–2.5 · Assignment report pp. 7–9.")
 
 def eda_page():
     page_heading("Research / Task 3", "Exploratory Data Analysis",
@@ -1766,85 +1764,88 @@ def eda_page():
                 col.button(label, key=f"eda_tab_{index}", on_click=select_eda, args=(index,),
                            type="primary" if selected == index else "secondary", width="stretch")
         if selected == 0:
-            st.subheader("3.1 · Correlation heatmap")
+            st.subheader("3.3 · Correlation heatmap")
             st.caption("Tan Sin Yee · Relationships among predictors and house price")
             chart, notes=st.columns([1.75,1],gap="large")
             with chart:
-                report_figure("heatmap", "Figure 3.1 · Correlation heatmap (report p. 14)")
+                report_figure("heatmap", "Figure 3.1 · Correlation heatmap (report p. 11)")
             with notes:
                 research_card("Key finding", "Location matters",
                     '<p><strong>−0.67</strong> · MRT distance has the strongest negative linear correlation with price.</p>'
                     '<p><strong>+0.57</strong> · Store count has the strongest positive correlation with price.</p>'
                     '<p>Latitude (+0.55) and longitude (+0.52) also show positive associations. Transaction date (+0.09) and house age (−0.21) have weaker linear relationships.</p>')
-                st.markdown('<div class="research-insight">Locational convenience is important, but correlation alone cannot establish causation or feature importance.</div>', unsafe_allow_html=True)
+                st.markdown('<div class="research-insight">Locational convenience is the primary driver of property value, though correlation alone cannot establish causation.</div>', unsafe_allow_html=True)
         elif selected == 1:
-            st.subheader("3.2 · MRT distance vs. price")
+            st.subheader("3.4 · MRT distance vs. price")
             st.caption("Mex · Scatterplot")
             chart, notes=st.columns([1.75,1],gap="large")
             with chart:
-                report_figure("scatter", "Figure 3.2 · Distance to MRT vs. house price (report p. 15)")
+                report_figure("scatter", "Figure 3.2 · Distance to MRT vs. house price (report p. 12)")
             with notes:
                 research_card("Key finding", "Accessibility premium",
                     '<p>Prices tend to be higher within approximately <strong>500 m</strong> of an MRT station.</p>'
                     '<p>Beyond approximately <strong>2,000 m</strong>, prices generally decrease and become more stable.</p>'
-                    '<p>Some distant properties retain moderate prices, suggesting other characteristics may matter.</p>')
-                st.markdown('<div class="research-insight">The curved pattern motivates testing non-linear models. Actual predictive contribution must be evaluated during modelling.</div>', unsafe_allow_html=True)
+                    '<p>Some distant properties retain moderate prices, suggesting other characteristics such as property age or amenities also contribute.</p>')
+                st.markdown('<div class="research-insight">The non-linear curved pattern motivates testing non-linear machine learning models during modelling.</div>', unsafe_allow_html=True)
         elif selected == 2:
-            st.subheader("3.3 · House age vs. price")
+            st.subheader("3.5 · House age vs. price")
             st.caption("Wai Zhen Hui · Boxplot by five-year age group")
             chart, notes=st.columns([1.75,1],gap="large")
             with chart:
-                report_figure("boxplot", "Figure 3.3 · House prices by age group (report p. 16)")
+                report_figure("boxplot", "Figure 3.3 · House prices by age group (report p. 13)")
             with notes:
                 research_card("Key finding", "A non-linear age pattern",
-                    '<p>Properties aged <strong>0–10 years</strong> generally command higher median prices.</p>'
-                    '<p>Medians fall to a low around 20–25 years, then recover across older groups.</p>'
-                    '<p>The 40–45-year group has only eight observations and a wide spread, so interpret it cautiously.</p>')
-                st.markdown('<div class="research-insight">The observed curve motivates SVR and the comparison of newer versus older properties in Statistical Inference.</div>', unsafe_allow_html=True)
-                with st.expander("Figure interpretation note"):
-                    st.write("The report prose names 0–5 years as the highest-median group, but the plotted red median line peaks at 5–10 years. The 35–40-year box is also visibly narrower. The figure's y-axis ends at 80; the high-price observation of 117.5 is outside that displayed range if retained in this analysis. The summary follows the plotted trend rather than repeating those conflicting claims.")
+                    '<p>Properties aged <strong>0–10 years</strong> command the highest median prices, showing a clear "new build" sweet spot.</p>'
+                    '<p>Medians decline steadily across the 5–20 year bands before flattening across the 20–40 year range.</p>'
+                    '<p>The 40–45-year group shows a slight median uptick but has only eight observations (n = 8) and wide dispersion.</p>')
+                st.markdown('<div class="research-insight">House age acts as a meaningful secondary predictor, motivating SVR and the age-group hypothesis test in Task 5.</div>', unsafe_allow_html=True)
         elif selected == 3:
-            st.subheader("3.4 · Average price by store count")
-            st.caption("ym · Bar chart with 95% confidence intervals")
+            st.subheader("3.6 · Average price by store count")
+            st.caption("Loh Yit Meng · Bar chart with 95% confidence intervals")
             chart, notes=st.columns([1.75,1],gap="large")
             with chart:
-                report_figure("stores", "Figure 3.4 · Summary statistics and mean prices by store count (report p. 17)")
+                report_figure("stores", "Figure 3.4 · Mean house price by number of nearby convenience stores (report p. 14)")
             with notes:
                 research_card("Key finding", "Convenience and value",
-                    '<p>Mean prices increase from <strong>26.46</strong> (zero stores) to <strong>51.73</strong> (nine stores), in NT$10,000 per ping.</p>'
-                    '<p>Prices rise sharply from three to five stores, then broadly plateau across five to ten stores.</p>'
-                    '<p>Spearman ρ = <strong>0.617</strong>, p &lt; 0.001, n = 414. The one-store group includes an extreme price of 117.5.</p>')
-                st.markdown('<div class="research-insight">The step-like relationship supports exploring non-linear models, such as Decision Trees, rather than assuming a constant linear effect.</div>', unsafe_allow_html=True)
+                    '<p>Mean prices stay low from 0 to 3 stores (<strong>26.46 to 31.84</strong>), then jump sharply between 3 and 5 stores before flattening across 4+ stores (up to <strong>51.73</strong>).</p>'
+                    '<p>Spearman ρ = <strong>0.617</strong>, p &lt; 0.001, n = 414. The 1-store group has a wide 95% CI due to one luxury outlier (117.50).</p>')
+                st.markdown('<div class="research-insight">The step-like shift supports exploring non-linear models like Decision Trees rather than assuming a constant linear effect.</div>', unsafe_allow_html=True)
     st.divider()
-    st.caption("Condensed from Task 3, sections 3.1–3.4 · Assignment report pp. 14–17. Original figures reproduced without changing the plotted data.")
+    st.caption("Condensed from Task 3, sections 3.3–3.6 · Assignment report pp. 11–14. Original figures reproduced without changing the plotted data.")
 
-
-def inference_tab(heading, byline, stats, figure, figure_caption, card, insight):
+def inference_tab(heading, byline, question, h0, h1, stats, figure, figure_caption, card, insight):
     st.subheader(heading)
     st.caption(byline)
+    research_card(
+        "Research Question & Hypotheses (α = 0.05)",
+        question,
+        f"<p><strong>Null Hypothesis (H₀):</strong> {h0}</p>"
+        f"<p><strong>Alternative Hypothesis (H₁):</strong> {h1}</p>",
+    )
+    st.markdown('<div style="height:12px"></div>', unsafe_allow_html=True)
     for col, (label, value) in zip(st.columns(len(stats)), stats):
         col.metric(label, value)
     chart, notes = st.columns([1.75, 1], gap="large")
     with chart:
         report_figure(figure, figure_caption)
     with notes:
-        research_card("Key finding", card[0], card[1])
+        research_card("Results & Interpretation", card[0], card[1])
         st.markdown(f'<div class="research-insight">{insight}</div>', unsafe_allow_html=True)
 
 
 def statistical_inference_page():
     page_heading("Research / Task 5", "Statistical Inference",
-                 "Do group averages really differ? Three Welch\'s t-tests and one KNN sensitivity analysis.")
+                 "Research questions, hypotheses, and results across four Welch's independent two-sample t-tests.")
     with st.container(key="section_stone_inference_overview"):
         for col, (label, value) in zip(st.columns(4), [
             ("Observations", "414"), ("Significance level", "α = 0.05"),
-            ("Tests rejecting H₀", "3 of 3"), ("Largest price gap", "+20.02")]):
+            ("Tests rejecting H₀", "4 of 4"), ("Largest price gap", "+20.02")]):
             col.metric(label, value)
-        st.caption("The largest gap is near vs far from an MRT station. Gaps are in NT$10,000 per ping. "
+        st.caption("The largest gap is near vs far from an MRT station (≤ 1,000 m vs > 1,000 m). Gaps are in NT$10,000 per ping. "
                    "Significant results show association, not causation.")
 
     with st.container(key="inference_research"):
-        labels = ["Store density", "MRT distance", "KNN: choice of K", "House age"]
+        labels = ["Store density", "MRT proximity (1,000 m)", "MRT ultra-proximity (500 m)", "House age"]
         selected = st.session_state.get("selected_inference", 0)
         with st.container(key="inference_tabs"):
             for index, (col, label) in enumerate(zip(st.columns(4, gap="small"), labels)):
@@ -1853,36 +1854,37 @@ def statistical_inference_page():
         if selected == 0:
             inference_tab(
                 "5.1 · Store density",
-                "Loh Yit Meng · High (4+ stores) vs low (0–3 stores), Welch\'s t-test",
+                "Loh Yit Meng · High (≥ 4 stores) vs low (0–3 stores), Welch's t-test",
+                "Is there a statistically significant difference in mean house price per unit area between properties in high convenience store density neighbourhoods (≥ 4 stores) and low convenience store density neighbourhoods (0–3 stores) in Sindian District?",
+                "μ_High = μ_Low (There is no difference in mean unit house price between high store-density [≥ 4 stores] and low store-density [0–3 stores] neighbourhoods).",
+                "μ_High ≠ μ_Low (There is a statistically significant difference in mean unit house price between high store-density [≥ 4 stores] and low store-density [0–3 stores] neighbourhoods).",
                 [("High-density mean", "44.91"), ("Low-density mean", "29.24"),
                  ("Difference", "+15.67"), ("p-value", "< .001")],
-                "inf_store", "Welch\'s t-test by store density (report p. 38)",
-                ("Stores go with higher prices",
+                "inf_store", "Figure 5.1.2 · Welch's t-test by store density (report p. 29)",
+                ("Reject H₀ · Stores go with higher prices",
                  '<p>Areas with <strong>4 or more stores</strong> average <strong>44.91</strong> against '
-                 '<strong>29.24</strong> for 0–3 stores, a premium of <strong>+53.6%</strong>.</p>'
-                 '<p>The 95% confidence interval for the gap is <strong>13.46–17.88</strong>, and the effect is '
-                 'large (Cohen\'s d = 1.40).</p>'),
-                "H₀ is rejected. Store count is also linked to MRT proximity (r = −0.60), so this shows "
-                "association rather than a direct price effect.")
+                 '<strong>29.24</strong> for 0–3 stores, a premium of <strong>+53.60%</strong>.</p>'
+                 '<p>The 95% confidence interval for the gap is <strong>13.46–17.89</strong>, and the effect is '
+                 'large (Cohen\'s d = 1.4033).</p>'),
+                "H₀ is rejected. Store count also correlates strongly with MRT proximity (r = −0.60), so this shows "
+                "observational association rather than direct causation.")
             with st.expander("Test details"):
                 st.markdown(
                     "- **Groups:** low density n = 183, high density n = 231\n"
-                    "- **Variances:** Levene F = 5.4535, p = .0200, so Welch\'s test was used\n"
-                    "- **Welch\'s t-test:** t(373.85) = 13.9174, p = 1.74 × 10⁻³⁵\n"
+                    "- **Variance check:** Levene F = 0.5365, p = .4643 (Welch's t-test applied conservatively)\n"
+                    "- **Welch's t-test:** t(357.44) = 13.9174, p = 1.74 × 10⁻³⁵\n"
                     "- **Robustness check:** Mann–Whitney U = 36,477.5, p = 6.93 × 10⁻³⁷")
-            with st.expander("Report clarification"):
-                st.write("The figure\'s annotation shows t(357.4) and a confidence interval ending at 17.89, while "
-                         "the text reports t(373.85) and 17.88. Recomputing from the reported group sizes and "
-                         "standard deviations gives about 374 degrees of freedom, so the text values look correct. "
-                         "Confirm with your team which version to keep.")
         elif selected == 1:
             inference_tab(
-                "5.2 · MRT proximity",
-                "Mooi Ee-Xynn · Within 1,000 m vs further away, Welch\'s t-test",
+                "5.2 · MRT proximity (≤ 1,000 m)",
+                "Mooi Ee-Xynn · Within 1,000 m vs further away, Welch's t-test",
+                "Is there a statistically significant difference in the average house price between properties located within 1,000 meters of an MRT station and those located further away?",
+                "μ_Near = μ_Far (There is no statistically significant difference in mean prices between the two groups).",
+                "μ_Near ≠ μ_Far (There is a statistically significant difference in mean price between the two groups).",
                 [("Near MRT mean", "44.65"), ("Far MRT mean", "24.63"),
                  ("Difference", "+20.02"), ("p-value", "1.09 × 10⁻⁷⁰")],
-                "inf_mrt", "House prices near vs far from an MRT station (report p. 41)",
-                ("A clear MRT premium",
+                "inf_mrt", "Figure 5.2.1 · House prices near vs far from an MRT station (report p. 32)",
+                ("Reject H₀ · A clear MRT premium",
                  '<p>The <strong>276</strong> properties within 1,000 m average <strong>44.65</strong>, versus '
                  '<strong>24.63</strong> for the <strong>138</strong> further away.</p>'
                  '<p>The gap is <strong>20.02</strong> units (95% CI 18.25–21.79), with t = 22.2499.</p>'),
@@ -1890,38 +1892,44 @@ def statistical_inference_page():
                 "characteristics may also contribute, so the result is not causal.")
         elif selected == 2:
             inference_tab(
-                "5.3 · KNN: choice of K",
-                "Tan Sin Yee · Sensitivity analysis, K from 1 to 30",
-                [("Best K", "5"), ("Peak R²", "≈ 0.75"), ("K tested", "1–30"), ("K = 1", "Overfits")],
-                "inf_knn", "KNN performance as K changes (report p. 44)",
-                ("K = 5 balances fit and noise",
-                 '<p>At <strong>K = 1</strong> the model copies its single nearest house: the lowest R² and the '
-                 'highest RMSE.</p>'
-                 '<p>R² peaks near <strong>0.75</strong> and RMSE is lowest at <strong>K = 5</strong>. Beyond about '
-                 '<strong>K = 15</strong> it underfits, averaging too many distant houses.</p>'),
-                "This is a sensitivity analysis, not a hypothesis test, so no p-value is reported. "
-                "Scores come from the unseen test set.")
+                "5.3 · MRT ultra-proximity (≤ 500 m)",
+                "Tan Sin Yee · Ultra-Near (≤ 500 m) vs Farther (> 500 m), Welch's t-test",
+                "Is there a statistically significant difference in the average house price per unit area between properties located in ultra-close proximity to an MRT station (≤ 500 meters) and those located further away (> 500 meters)?",
+                "μ_Ultra-Near = μ_Farther (There is no difference in mean house prices between the two groups).",
+                "μ_Ultra-Near ≠ μ_Farther (There is a statistically significant difference in mean house prices).",
+                [("Cutoff", "500 m"), ("t-statistic", "16.0418"),
+                 ("p-value", "2.51 × 10⁻⁴⁵"), ("Decision", "Reject H₀")],
+                "inf_knn", "Figure 5.3.1 · House prices Ultra-Near (≤ 500 m) vs Farther from MRT (report p. 35)",
+                ("Reject H₀ · Substantial ultra-proximity premium",
+                 '<p>Properties located within <strong>500 m</strong> of an MRT station achieve noticeably higher '
+                 'median prices than those beyond 500 m, though with wider variance due to city-centre luxury units.</p>'
+                 '<p>Welch\'s t-test yielded <strong>t = 16.0418</strong> (p = 2.5058 × 10⁻⁴⁵), confirming the '
+                 '500 m threshold identified during EDA.</p>'),
+                "H₀ is rejected, reinforcing MRT distance as the top predictor across the machine learning models. "
+                "As an observational test, building quality and local amenities may also contribute.")
         else:
             inference_tab(
                 "5.4 · House age",
-                "Wai Zhen Hui · Below 10 years vs 10 years or above, Welch\'s t-test",
+                "Wai Zhen Hui · Below 10 years vs 10 years or above, Welch's t-test",
+                "Is there a statistically significant difference in the average house price per unit area between properties aged below 10 years and properties aged 10 years or above?",
+                "μ_Newer = μ_Older (There is no statistically significant difference in the mean house price between newer and older properties).",
+                "μ_Newer ≠ μ_Older (There is a statistically significant difference in the mean house price between newer and older properties).",
                 [("Newer mean", "46.64"), ("Older mean", "34.89"),
                  ("Difference", "+11.75"), ("p-value", "2.57 × 10⁻¹⁵")],
-                "inf_age", "House prices by age group (report p. 47)",
-                ("Newer homes sell for more",
+                "inf_age", "Figure 5.4.1 · House prices by age group (report p. 37)",
+                ("Reject H₀ · Newer homes sell for more",
                  '<p>The <strong>109</strong> newer properties average <strong>46.64</strong>, about '
-                 '<strong>33.7%</strong> above the <strong>34.89</strong> of the <strong>305</strong> older ones.</p>'
-                 '<p>The 95% CI for the gap is <strong>9.05–14.45</strong> (t = 8.5825) and excludes zero.</p>'),
-                "H₀ is rejected, supporting house age as a predictor in the SVR model. The 10-year threshold "
-                "comes from the EDA, and confounders such as MRT access and location may contribute.")
+                 '<strong>33.68%</strong> above the <strong>34.89</strong> of the <strong>305</strong> older ones.</p>'
+                 '<p>The 95% CI for the gap is <strong>9.0505–14.4498</strong> (t = 8.5825) and excludes zero.</p>'),
+                "H₀ is rejected, supporting house age as a predictor in Task 4. The 10-year threshold "
+                "comes from Task 3 EDA, and confounders such as MRT access and renovation quality may contribute.")
     st.markdown('<div class="research-insight"><strong>Coverage & limitations</strong><br>All tests use the 414 '
-                'transactions from one district in 2012–2013. The cut-offs (4 stores, 1,000 m, 10 years) are '
-                'analytical choices, so other thresholds could change the size of each gap.</div>',
+                'transactions from Sindian District in 2012–2013. The cut-offs (4 stores, 1,000 m, 500 m, 10 years) are '
+                'analytical choices, so alternative thresholds would slightly alter the estimated differences.</div>',
                 unsafe_allow_html=True)
     st.divider()
-    st.caption("Condensed from Task 5, sections 5.1–5.4 · Assignment report pp. 36–48. "
+    st.caption("Condensed from Task 5, sections 5.1–5.4 · Assignment report pp. 28–38. "
                "Original figures reproduced without changing the plotted data.")
-
 
 def task_page(key):
     content = TASK_CONTENT[key]
